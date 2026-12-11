@@ -1,0 +1,17 @@
+# 迁移快照：每次运行都会写，属于运行产物，不入库
+.tmp/
+
+# token 缓存与本地环境登记（凭据），任何情况下都不入库
+scripts/*_token.json
+*_token.json
+.hfins/
+envs.local.json
+
+# IDE 与依赖
+.idea/
+node_modules/
+*.log
+
+# Python 编译缓存
+__pycache__/
+*.pyc

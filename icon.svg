@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="HFINS 配置迁移">
+  <defs>
+    <linearGradient id="hfIconSource" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a7fd4"/>
+      <stop offset="1" stop-color="#356bbd"/>
+    </linearGradient>
+    <linearGradient id="hfIconTarget" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f9d78"/>
+      <stop offset="1" stop-color="#2f8060"/>
+    </linearGradient>
+  </defs>
+  <!-- 源：左上两层方块 -->
+  <rect x="5" y="7" width="11" height="4" rx="2" fill="#9db8e3"/>
+  <rect x="5" y="13" width="11" height="9" rx="2.5" fill="url(#hfIconSource)"/>
+  <!-- 目标：右下两层方块 -->
+  <rect x="21" y="19" width="10" height="8" rx="2.5" fill="url(#hfIconTarget)"/>
+  <rect x="21" y="29" width="10" height="3.4" rx="1.7" fill="#93ccb3"/>
+  <!-- 迁移箭头 -->
+  <path d="M16.4 17.4 L20.6 21.6" stroke="#7b8798" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M21.3 17.6 L22.4 22.4 L17.6 21.3 Z" fill="#7b8798"/>
+  <!-- 回落校验勾 -->
+  <path d="M8.2 25.6 L10.8 28.2 L15.4 23.2" stroke="#2f8060" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

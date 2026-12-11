@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "HFINS configuration migration",
+    "description": "Moves HFINS platform configuration objects from a source environment to a target one: value sets, scheduler jobs, system-parameter definitions, import templates, event rules, and code rules. Every run starts with a dry-run diff, writes only after the diff is reviewed, re-reads the target to prove the residual is zero, and keeps a snapshot and report for auditing. The sidebar panel registers environment addresses and credentials (saved only after a verified login). Credentials go only into the local registration file, never into the plugin or a repository.",
+    "detail": "docs/DETAIL.md"
+  }
+}

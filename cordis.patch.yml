@@ -1,0 +1,14 @@
+# HFINS 配置迁移工具插件：把 hfins-config-migration 技能做成 Host 工具，
+# 由模型直接调用 hfins_env / hfins_migrate / hfins_api / hfins_report / hfins_guide，
+# 不再手敲 python 命令。
+#
+# 凭据不进本文件：环境地址与账密由 hfins_env 的 register 动作写进本地登记文件
+# （默认 ~/.dsh/hfins-login/envs.local.json，与 hsae-suite 技能共用）。
+- insert:
+    - id: hfins-cfg-migration
+      name: '@local/dsh-hfins-cfg-migration'
+      config:
+        # pythonPath: python
+        # envFile: C:/Users/<you>/.dsh/hfins-login/envs.local.json
+        # timeoutSec: 180
+        # sectionEnabled: true

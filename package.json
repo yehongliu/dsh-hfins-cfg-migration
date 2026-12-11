@@ -1,0 +1,38 @@
+{
+  "name": "@local/dsh-hfins-cfg-migration",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HFINS 平台配置对象跨环境迁移工具集（值集/调度任务/系统参数/导入模板/事件规则/编码规则），默认 dry-run、--yes 才写、执行后回读验证",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "scripts",
+    "references",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  }
+}

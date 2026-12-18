@@ -50,7 +50,7 @@ const OBJECTS = {
     supportsAll: true,
   },
   'lov-spec': {
-    label: '新建独立值集（无源环境，按规格文本/JSON 直接建）',
+    label: '按列表配置独立值集（新建或更新，可勾选替换）',
     script: 'lov_create.py',
     snapRoot: 'lov-create',
     needsMode: false,
@@ -866,7 +866,7 @@ export function apply(ctx, config) {
     name: 'hfins_migrate',
     description:
       'HFINS 配置对象跨环境迁移：拉源/目标 → 按业务编码对比 → dry-run 差异清单 → 确认后执行 → 回读验证残差 → 快照留档。'
-      + 'kind：lov 值集、lov-spec 按规格新建值集、lov-append 为已有值集追加新值（只加不改）、job 调度任务、'
+      + 'kind：lov 值集、lov-spec 按列表配置独立值集（新建或更新，可勾选替换）、lov-append 为已有值集追加新值（只加不改）、job 调度任务、'
       + 'param 系统参数定义、imp 导入模板、evt 事件规则、code 编码规则。'
       + '不带 confirm 只做 dry-run，不写目标环境。走完 dry-run 看过报告再 apply，残差为 0 才算完成。'
       + 'used for 把一个环境配好的配置搬到另一个环境、两环境配置漂移要对齐、只想要一份差异报告。',

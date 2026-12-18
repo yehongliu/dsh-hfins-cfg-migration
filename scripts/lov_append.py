@@ -180,7 +180,7 @@ def require_header(existing, code):
     if existing is None:
         raise AppendError(
             "目标环境不存在值集 %s——追加语义要求它已存在；"
-            "若要整集新建，请改用「新建独立值集」" % code)
+            "若要整集新建，请改用「按列表配置独立值集」" % code)
 
 
 def main(argv=None):

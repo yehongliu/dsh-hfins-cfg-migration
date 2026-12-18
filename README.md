@@ -11,7 +11,7 @@
 | kind | 对象 | 对齐键 | 脚本 |
 |---|---|---|---|
 | `lov` | 值集（hpfm 值集头 + 独立明细 + 可选视图） | `lovCode` / `value` | `lov_migrate.py` |
-| `lov-spec` | 按规格 JSON 在目标环境新建/更新值集（无源环境） | `lovCode` / `value` | `lov_create.py` |
+| `lov-spec` | 按列表配置独立值集（新建或更新，可勾选替换删旧值；无源环境） | `lovCode` / `value` | `lov_create.py` |
 | `job` | 调度任务（hzero-scheduler） | `jobCode` | `job_migrate.py` |
 | `param` | 系统参数定义（hfins-base `/hfbs`） | `parameterCode` | `param_migrate.py` |
 | `imp` | 导入模板（头 + Sheet 页 + 列） | `templateCode` / `sheetIndex` / `columnIndex` | `imp_migrate.py` |

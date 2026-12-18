@@ -56,6 +56,7 @@ const OBJECTS = {
     needsMode: false,
     keyName: 'lovCode',
     needsSpec: true,
+    supportsDelete: true,
   },
   'lov-append': {
     label: '为已有值集追加值（目标值集需已存在）',
@@ -583,6 +584,7 @@ export function apply(ctx, config) {
     specJson: typeof raw?.specJson === 'string' ? raw.specJson : '',
     specText: typeof raw?.specText === 'string' ? raw.specText : '',
     rowsText: typeof raw?.rowsText === 'string' ? raw.rowsText : '',
+    deleteExtras: raw?.deleteExtras === true,
     lov: typeof raw?.lov === 'string' ? raw.lov.trim() : '',
     withViews: raw?.withViews === true,
     pauseAfter: raw?.pauseAfter === true,
@@ -638,6 +640,7 @@ export function apply(ctx, config) {
         if (!existsSync(specPath)) throw new Error(`lov-spec: 规格文件不存在：${specPath}`)
       }
       argv.push('--env', a.to, '--spec', specPath)
+      if (a.deleteExtras) argv.push('--delete-extras')
       if (apply) argv.push('--yes')
       if (a.org) argv.push('--org', a.org)
       if (a.site) argv.push('--site')
@@ -691,7 +694,7 @@ export function apply(ctx, config) {
     if (envFile) argv.push('--config', envFile)
 
     const scope = spec.needsSpec
-      ? { env: a.to, spec: a.spec || '(面板粘贴的规格 JSON)' }
+      ? { env: a.to, spec: a.spec || '(面板粘贴的规格 JSON)', deleteExtras: a.deleteExtras }
       : isLovAppend
         ? { env: a.to, lov: appendLov, rows: appendRowsCount }
         : isParamSetValue
@@ -896,6 +899,11 @@ export function apply(ctx, config) {
         },
         spec: { type: 'string', description: 'kind=lov-spec 必填：规格 JSON 文件路径（绝对路径，或相对会话目录）。' },
         lov: { type: 'string', description: 'kind=lov-append 必填：目标值集编码 lovCode（值集需已存在）。' },
+        deleteExtras: {
+          type: 'boolean',
+          description: 'kind=lov-spec 可选（替换模式）：删除目标环境中不在新列表里的既有值。'
+            + '破坏性操作——dry 报告会列出删除清单，必须看过再执行。',
+        },
         rowsText: {
           type: 'string',
           description: 'kind=lov-append 必填：追加值内容，表格文本（值|含义|描述|排序，格式自适应）或 JSON 数组。'
@@ -1371,6 +1379,7 @@ export function apply(ctx, config) {
         supportsAll: Boolean(s.supportsAll),
         needsSpec: Boolean(s.needsSpec),
         needsRows: Boolean(s.needsRows),
+        supportsDelete: Boolean(s.supportsDelete),
       })),
       environments,
       configPath,

@@ -534,7 +534,7 @@ body[data-ds-dark-theme] .hfm-root {
     const BLANK_MIGRATE = {
       kind: 'lov', from: '', to: '', codes: '', prefix: '', all: false,
       mode: 'dry', withViews: false, pauseAfter: false, setValue: '',
-      specText: '', org: '', site: false, insecure: false,
+      specText: '', deleteExtras: false, org: '', site: false, insecure: false,
     }
 
     function MigratePanel() {
@@ -575,6 +575,7 @@ body[data-ds-dark-theme] .hfm-root {
 
       const needsSpec = kindMeta?.needsSpec === true
       const needsRows = kindMeta?.needsRows === true
+      const supportsDelete = kindMeta?.supportsDelete === true
       const isParamSet = form.kind === 'param' && form.setValue.trim().length > 0
       const showScope = !needsSpec && !isParamSet && !needsRows
 
@@ -601,7 +602,10 @@ body[data-ds-dark-theme] .hfm-root {
         const invalid = validate()
         if (invalid) return setRunError(invalid)
         if (apply && !window.confirm(
-          `确认执行写入目标环境「${form.to}」？\n\n执行前请确认已看过差异报告；align 模式还会删除目标多余的下级行。`)) return
+          `确认执行写入目标环境「${form.to}」？\n\n执行前请确认已看过差异报告；`
+            + (form.deleteExtras
+              ? '已勾选替换模式：不在新列表中的既有值将被删除！'
+              : 'align 模式还会删除目标多余的下级行。'))) return
         setRunning(apply ? 'apply' : 'dry')
         setRunError('')
         try {
@@ -689,6 +693,12 @@ body[data-ds-dark-theme] .hfm-root {
             h('div', { className: 'hfm-hint' },
               '怎么贴都行：Excel 直接复制（Tab 分隔）、竖线 |、逗号、分号、连续空格都可以；表头行可省、列序随意；'
                 + '一次可贴多组值集（每组以「编码（名称）」开头）；整段 JSON 也认。解析不了的行会在结果里逐行提示。'),
+            supportsDelete ? h(Check, {
+              key: 'deleteExtras',
+              label: '替换模式：删除列表中不存在的既有值（危险操作，差异报告会列出删除清单）',
+              checked: form.deleteExtras,
+              onChange: setField('deleteExtras'),
+            }) : null,
           ) : h('div', { className: 'hfm-form-grid' },
             !isParamSet ? h('div', { className: 'hfm-field' },
               h('label', { className: 'hfm-label' }, '源环境'),

@@ -201,9 +201,12 @@ def build_value_update_body(v, existing_row):
     return body
 
 
-def residual_count(hp, vp):
-    """计划→残差（多少件事没做完）。extras 不算残差（按设计不删）。"""
+def residual_count(hp, vp, delete_extras=False):
+    """计划→残差（多少件事没做完）。extras 不算残差（按设计不删）；
+    替换模式（delete_extras）下目标独有值要删除，计入残差。"""
     n = len(vp["create"]) + len(vp["update"])
+    if delete_extras:
+        n += len(vp["extras"])
     if hp["action"] in ("create", "update"):
         n += 1
     return n
@@ -211,7 +214,7 @@ def residual_count(hp, vp):
 
 # ------------------------------------------------------------------ 报告
 
-def write_report(path, spec, env_name, hp, vp, executed, residual=None):
+def write_report(path, spec, env_name, hp, vp, executed, residual=None, delete_extras=False):
     lines = ["# 值集规格落地报告（lov_create）", ""]
     lines.append("- 运行时间：%s" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     lines.append("- 目标环境：`%s`；编码：`%s`（%s）" % (
@@ -259,11 +262,20 @@ def write_report(path, spec, env_name, hp, vp, executed, residual=None):
                 lines.append("  - %s：%r → %r" % (f, d["tgt"], d["spec"]))
         lines.append("")
     if vp["extras"]:
-        lines.append("## 目标独有（本工具不删，只报告）")
-        lines.append("")
-        for r in vp["extras"]:
-            lines.append("- %s（%s）" % (r.get("value"), r.get("meaning") or "—"))
-        lines.append("")
+        if delete_extras:
+            lines.append("## 目标独有（替换模式：**将被删除**）")
+            lines.append("")
+            lines.append("| value | meaning |")
+            lines.append("|---|---|")
+            for r in vp["extras"]:
+                lines.append("| %s | %s |" % (r.get("value"), r.get("meaning") or "—"))
+            lines.append("")
+        else:
+            lines.append("## 目标独有（本工具不删，只报告）")
+            lines.append("")
+            for r in vp["extras"]:
+                lines.append("- %s（%s）" % (r.get("value"), r.get("meaning") or "—"))
+            lines.append("")
     lines.append("> 多语言字段（lovName/meaning/description）只写当前登录语言（默认 zh_CN）。")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -278,6 +290,8 @@ def parse_args(argv=None):
     ap.add_argument("--org", default="0", help="organizationId（租户级路径段），默认 0")
     ap.add_argument("--site", action="store_true", help="站点级部署（URL 无组织段）")
     ap.add_argument("--yes", action="store_true", help="确认执行写操作（缺省为 dry，不写）")
+    ap.add_argument("--delete-extras", dest="delete_extras", action="store_true",
+                    help="替换模式：删除目标环境中不在规格里的既有值（危险；dry 报告会列出删除清单）")
     ap.add_argument("--config", help="本地登录配置路径（默认 .hfins/envs.local.json）")
     ap.add_argument("--insecure", action="store_true", help="跳过 TLS 校验（内网自签证书才用）")
     ap.add_argument("--timeout", type=int, default=90, help="单请求超时秒数，默认 90")
@@ -398,16 +412,21 @@ def main(argv=None):
     with open(os.path.join(snap_dir, "plan.json"), "w", encoding="utf-8") as f:
         json.dump({"spec": spec, "plan": plan}, f, ensure_ascii=False, indent=1, default=str)
     report_path = os.path.join(snap_dir, "report.md")
-    write_report(report_path, spec, args.env, hp, vp, executed=False)
+    write_report(report_path, spec, args.env, hp, vp, executed=False,
+                 delete_extras=args.delete_extras)
 
     print("")
     print("计划（%s）" % ("dry" if not args.yes else "执行"))
     print("  值集头   %s" % hp["action"])
-    print("  值集明细 新建 %d | 更新 %d | 一致 %d | 目标独有 %d（不动）"
-          % (len(vp["create"]), len(vp["update"]), vp["same"], len(vp["extras"])))
+    print("  值集明细 新建 %d | 更新 %d | 一致 %d | 目标独有 %d（%s）"
+          % (len(vp["create"]), len(vp["update"]), vp["same"], len(vp["extras"]),
+             "待删除" if args.delete_extras else "不动"))
+    if args.delete_extras and vp["extras"]:
+        for r in vp["extras"]:
+            print("    - 删除 %s（%s）" % (r.get("value"), r.get("meaning") or "—"))
     print("  报告     %s" % report_path)
 
-    if residual_count(hp, vp) == 0:
+    if residual_count(hp, vp, delete_extras=args.delete_extras) == 0:
         print("")
         print("无差异，目标环境已符合规格。")
         return 0
@@ -497,6 +516,11 @@ def main(argv=None):
         w("更新明细 %s.%s" % (code, u["value"]), "PUT", p + "/lov-values",
           build_value_update_body(next(x for x in spec["values"] if x["value"] == u["value"]), row))
         time.sleep(args.sleep)
+    if args.delete_extras and vp["extras"]:
+        # 批量删除目标独有值：body 是目标环境行对象数组（整行回传，含乐观锁）——见 references/api.md
+        w("删除目标独有值 %d 个" % len(vp["extras"]), "DELETE", p + "/lov-values",
+          list(vp["extras"]))
+        time.sleep(args.sleep)
     if errors:
         print("")
         print("执行完成，但有 %d 个失败项（详见 execute.log）：" % len(errors))
@@ -524,9 +548,9 @@ def main(argv=None):
     except SpecError as e:
         print("回读异常：%s" % e, file=sys.stderr)
         return 1
-    residual = residual_count(hp2, vp2)
+    residual = residual_count(hp2, vp2, delete_extras=args.delete_extras)
     write_report(os.path.join(snap_dir, "report.md"), spec, args.env, hp2, vp2,
-                 executed=True, residual=residual)
+                 executed=True, residual=residual, delete_extras=args.delete_extras)
     print("回读残差   %d（应为 0）" % residual)
     if residual:
         print("残差报告   %s" % os.path.join(snap_dir, "report.md"))
@@ -628,7 +652,18 @@ def selftest():
     assert residual_count({"action": "create", "changes": None},
                           {"create": ["x"], "update": [], "same": 0, "extras": []}) == 2
 
-    print("自检通过：规格校验/头明细计划/请求体构造/残差 共 20 组断言全过。")
+    # 替换模式：目标独有值计入残差，执行后应清零
+    vp_del = plan_values(s["values"], [{"value": "A", "meaning": "甲", "orderSeq": 10,
+                                        "enabledFlag": 1},
+                                       {"value": "Z", "meaning": "多余", "orderSeq": 99,
+                                        "enabledFlag": 1}])
+    assert [r["value"] for r in vp_del["extras"]] == ["Z"]
+    assert residual_count(hp2, vp_del, delete_extras=False) == 1      # 非替换模式：只差 B 的创建
+    assert residual_count(hp2, vp_del, delete_extras=True) == 2       # 替换模式：B 创建 + Z 删除
+    vp_done = plan_values(s["values"], after["values"])               # A/B 都在、Z 已删
+    assert residual_count(hp2, vp_done, delete_extras=True) == 0      # 全部完成 → 0
+
+    print("自检通过：规格校验/头明细计划/请求体构造/残差/替换模式 共 23 组断言全过。")
     return 0
 
 

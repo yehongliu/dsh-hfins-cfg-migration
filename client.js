@@ -574,12 +574,17 @@ body[data-ds-dark-theme] .hfm-root {
       const scopeKey = JSON.stringify(form)
 
       const needsSpec = kindMeta?.needsSpec === true
+      const needsRows = kindMeta?.needsRows === true
       const isParamSet = form.kind === 'param' && form.setValue.trim().length > 0
-      const showScope = !needsSpec && !isParamSet
+      const showScope = !needsSpec && !isParamSet && !needsRows
 
       const validate = () => {
         if (!kindMeta) return '迁移对象清单还没加载好'
-        if (needsSpec) {
+        if (needsRows) {
+          if (!form.to.trim()) return '目标环境必填'
+          if (!form.lov.trim()) return '目标值集编码必填（值集需已存在）'
+          if (!form.specText.trim()) return '追加内容必填：直接粘贴表格文本（值|含义|描述|排序），或整段 JSON'
+        } else if (needsSpec) {
           if (!form.to.trim()) return '目标环境必填'
           if (!form.specText.trim()) return '规格必填：直接粘贴表格文本（值|含义|描述|排序），或整段 JSON'
         } else if (isParamSet) {
@@ -650,7 +655,25 @@ body[data-ds-dark-theme] .hfm-root {
             h('select', { className: 'hfm-select', value: form.kind, onChange: (e) => changeKind(e.target.value) },
               meta.kinds.map((k) => h('option', { key: k.key, value: k.key }, k.label))),
           ),
-          needsSpec ? h('div', null,
+          needsRows ? h('div', null,
+            h('div', { className: 'hfm-field' },
+              h('label', { className: 'hfm-label' }, '目标环境'),
+              h(EnvPicker, { value: form.to, onChange: setField('to'), options: envOptions, placeholder: '如 uat / prod' })),
+            h('div', { className: 'hfm-field' },
+              h('label', { className: 'hfm-label' }, '目标值集编码（lovCode，需已存在）'),
+              h('input', { className: 'hfm-input', value: form.lov, onChange: (e) => setField('lov')(e.target.value), placeholder: 'HFINS.XXX' })),
+            h('div', { className: 'hfm-field' },
+              h('label', { className: 'hfm-label' }, '追加值（表格文本或 JSON）'),
+              h('textarea', {
+                className: 'hfm-textarea',
+                value: form.specText,
+                onChange: (e) => setField('specText')(e.target.value),
+                placeholder: '值 | 含义 | 描述 | 排序\nNEW_1 | 新值一 | 新值一 |\nNEW_2 | 新值二 | 新值二 |',
+              })),
+            h('div', { className: 'hfm-hint' },
+              '只追加，不改动：目标已有同值 → 跳过；未填排序自动接在现有最大排序之后（+10 递增）；'
+                + '值集头与既有值的含义/描述/排序一律不动。格式自适应：竖线/Tab/逗号均可，表头行可省。'),
+          ) : needsSpec ? h('div', null,
             h('div', { className: 'hfm-field' },
               h('label', { className: 'hfm-label' }, '目标环境'),
               h(EnvPicker, { value: form.to, onChange: setField('to'), options: envOptions, placeholder: '如 uat / prod' })),

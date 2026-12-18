@@ -57,6 +57,14 @@ const OBJECTS = {
     keyName: 'lovCode',
     needsSpec: true,
   },
+  'lov-append': {
+    label: '为已有值集追加值（目标值集需已存在）',
+    script: 'lov_append.py',
+    snapRoot: 'lov-append',
+    needsMode: false,
+    keyName: 'lov',
+    needsRows: true,
+  },
   job: {
     label: '调度任务（hzero-scheduler，按 jobCode）',
     script: 'job_migrate.py',
@@ -102,6 +110,7 @@ const SELFTEST_SCRIPTS = [
   'hfins_token.py',
   'lov_migrate.py',
   'lov_create.py',
+  'lov_append.py',
   'job_migrate.py',
   'param_migrate.py',
   'imp_migrate.py',
@@ -318,6 +327,70 @@ function parseSpecTable(text) {
   return { specs, errors }
 }
 
+/**
+ * 追加值行解析：值集头行可选（出现则可自动认领 lovCode），表头行可选，
+ * 分隔符/列名宽松度与 parseSpecTable 相同；输出行供 lov_append.py 使用。
+ * @returns {{ rows: object[], errors: string[], lovCode: string|null }}
+ */
+function parseValueRows(text) {
+  const errors = []
+  const trimmed = typeof text === 'string' ? text.trim() : ''
+  if (!trimmed) return { rows: [], errors: ['追加内容为空'], lovCode: null }
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      return { rows: Array.isArray(parsed) ? parsed : [parsed], errors, lovCode: null }
+    } catch (error) {
+      return { rows: [], errors: [`不是合法 JSON，也不像表格文本：${error instanceof Error ? error.message : String(error)}`], lovCode: null }
+    }
+  }
+
+  let columns = null
+  let lovCode = null
+  const rows = []
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    const line = rawLine.replace(/｜/g, '|').trim()
+    if (!line || /^[-=—－_~*\s.#|]+$/.test(line)) continue
+
+    const cells = splitSpecRow(line)
+    if (!cells) {
+      const header = parseGroupHeader(line)
+      if (header) {
+        if (!lovCode) lovCode = header.code
+        continue
+      }
+      errors.push(`无法识别的行（已跳过）：${line}`)
+      continue
+    }
+    if (!columns && cells.length >= 2) {
+      const mapped = cells.map(mapSpecColumn)
+      const useful = mapped.filter(Boolean)
+      if (useful.includes('value') && useful.includes('meaning')) {
+        columns = mapped
+        continue
+      }
+    }
+    const cols = columns ?? inferSpecColumns(cells)
+    const row = {}
+    cols.forEach((col, i) => {
+      if (col && cells[i] !== undefined && cells[i] !== '') row[col] = cells[i]
+    })
+    const leftovers = cells.slice(cols.length).filter((c) => c !== '')
+    if (leftovers.length) {
+      const target = row.description !== undefined ? 'description' : 'meaning'
+      row[target] = [row[target], ...leftovers].filter(Boolean).join(' ')
+    }
+    if (!row.value) {
+      errors.push(`缺「值」列（已跳过）：${line}`)
+      continue
+    }
+    if (!row.meaning) row.meaning = row.value
+    rows.push(row)
+  }
+  return { rows, errors, lovCode }
+}
+
 /** 退出码语义由技能脚本约定，这里翻译成模型看得懂的结论。 */
 function classifyExit(code, { needsSetup = true } = {}) {
   switch (code) {
@@ -509,6 +582,8 @@ export function apply(ctx, config) {
     spec: typeof raw?.spec === 'string' ? raw.spec.trim() : '',
     specJson: typeof raw?.specJson === 'string' ? raw.specJson : '',
     specText: typeof raw?.specText === 'string' ? raw.specText : '',
+    rowsText: typeof raw?.rowsText === 'string' ? raw.rowsText : '',
+    lov: typeof raw?.lov === 'string' ? raw.lov.trim() : '',
     withViews: raw?.withViews === true,
     pauseAfter: raw?.pauseAfter === true,
     setValue: typeof raw?.setValue === 'string' ? raw.setValue.trim() : '',
@@ -528,9 +603,13 @@ export function apply(ctx, config) {
     if (!spec) throw new Error(`kind 必须是 ${Object.keys(OBJECTS).join(' / ')}`)
 
     const isParamSetValue = kind === 'param' && a.setValue.length > 0
+    const isLovAppend = kind === 'lov-append'
     if (spec.needsSpec) {
       if (!a.to) throw new Error('lov-spec: 需要 to（目标环境）')
       if (!a.spec && !a.specJson) throw new Error('lov-spec: 需要 spec（规格 JSON：面板粘贴内容，或工具给文件路径）')
+    } else if (spec.needsRows) {
+      if (!a.to) throw new Error('追加值: 需要 to（目标环境）')
+      if (!a.rowsText && !a.specText) throw new Error('追加值: 需要追加内容（表格文本或 JSON）')
     } else if (isParamSetValue) {
       if (!a.to) throw new Error('param setValue: 需要 to（设值环境）')
     } else if (!a.from || !a.to) {
@@ -540,6 +619,8 @@ export function apply(ctx, config) {
     const snapRoot = isParamSetValue ? 'param-set-value' : spec.snapRoot
     const snapDir = join(cwd, '.tmp', snapRoot, snapshotStamp())
     const argv = []
+    let appendLov = a.lov
+    let appendRowsCount = 0
 
     if (spec.needsSpec) {
       let specPath = ''
@@ -557,6 +638,24 @@ export function apply(ctx, config) {
         if (!existsSync(specPath)) throw new Error(`lov-spec: 规格文件不存在：${specPath}`)
       }
       argv.push('--env', a.to, '--spec', specPath)
+      if (apply) argv.push('--yes')
+      if (a.org) argv.push('--org', a.org)
+      if (a.site) argv.push('--site')
+    } else if (spec.needsRows) {
+      const rowsSource = a.rowsText || a.specText
+      if (!rowsSource) throw new Error('追加值: 需要追加内容（表格文本或 JSON）')
+      const parsed = parseValueRows(rowsSource)
+      const lov = a.lov || parsed.lovCode || ''
+      if (!lov) throw new Error('追加值: 需要目标值集编码（lov）；粘贴内容带「编码（名称）」头行时可以自动识别')
+      if (!parsed.rows.length) {
+        throw new Error(`追加值: 没有解析到任何值行${parsed.errors.length ? '：' + parsed.errors.join('；') : ''}`)
+      }
+      const rowsPath = join(cwd, '.tmp', 'hfins-rows', `${snapshotStamp()}.json`)
+      mkdirSync(dirname(rowsPath), { recursive: true })
+      writeFileSync(rowsPath, JSON.stringify(parsed.rows, null, 1), 'utf8')
+      appendLov = lov
+      appendRowsCount = parsed.rows.length
+      argv.push('--env', a.to, '--lov', lov, '--rows-file', rowsPath)
       if (apply) argv.push('--yes')
       if (a.org) argv.push('--org', a.org)
       if (a.site) argv.push('--site')
@@ -593,9 +692,11 @@ export function apply(ctx, config) {
 
     const scope = spec.needsSpec
       ? { env: a.to, spec: a.spec || '(面板粘贴的规格 JSON)' }
-      : isParamSetValue
-        ? { env: a.to, setValue: a.setValue }
-        : { from: a.from, to: a.to, codes: a.codes || null, prefix: a.prefix || null, all: a.all }
+      : isLovAppend
+        ? { env: a.to, lov: appendLov, rows: appendRowsCount }
+        : isParamSetValue
+          ? { env: a.to, setValue: a.setValue }
+          : { from: a.from, to: a.to, codes: a.codes || null, prefix: a.prefix || null, all: a.all }
 
     return { kind, spec, argv, snapDir, scope }
   }
@@ -762,7 +863,8 @@ export function apply(ctx, config) {
     name: 'hfins_migrate',
     description:
       'HFINS 配置对象跨环境迁移：拉源/目标 → 按业务编码对比 → dry-run 差异清单 → 确认后执行 → 回读验证残差 → 快照留档。'
-      + 'kind：lov 值集、lov-spec 按规格新建值集、job 调度任务、param 系统参数定义、imp 导入模板、evt 事件规则、code 编码规则。'
+      + 'kind：lov 值集、lov-spec 按规格新建值集、lov-append 为已有值集追加新值（只加不改）、job 调度任务、'
+      + 'param 系统参数定义、imp 导入模板、evt 事件规则、code 编码规则。'
       + '不带 confirm 只做 dry-run，不写目标环境。走完 dry-run 看过报告再 apply，残差为 0 才算完成。'
       + 'used for 把一个环境配好的配置搬到另一个环境、两环境配置漂移要对齐、只想要一份差异报告。',
     parameters: {
@@ -793,6 +895,12 @@ export function apply(ctx, config) {
             + 'imp / evt / code 只接受 upsert 与 align。删除行数必须先人工确认。',
         },
         spec: { type: 'string', description: 'kind=lov-spec 必填：规格 JSON 文件路径（绝对路径，或相对会话目录）。' },
+        lov: { type: 'string', description: 'kind=lov-append 必填：目标值集编码 lovCode（值集需已存在）。' },
+        rowsText: {
+          type: 'string',
+          description: 'kind=lov-append 必填：追加值内容，表格文本（值|含义|描述|排序，格式自适应）或 JSON 数组。'
+            + '只追加新值：已存在的跳过，头与既有值不动，排序省略时自动接续。',
+        },
         confirm: {
           type: 'boolean',
           description: 'action=apply 必须为 true，表示已看过 dry-run 报告并同意写入目标环境。',
@@ -1262,6 +1370,7 @@ export function apply(ctx, config) {
         keyName: s.keyName,
         supportsAll: Boolean(s.supportsAll),
         needsSpec: Boolean(s.needsSpec),
+        needsRows: Boolean(s.needsRows),
       })),
       environments,
       configPath,
